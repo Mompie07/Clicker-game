@@ -1,0 +1,15 @@
+{
+	"languageMode": "strict",
+	"globals": [
+		"describe",
+		"it",
+		"expect",
+		"beforeAll",
+		"beforeEach",
+		"afterAll",
+		"afterEach",
+		"FOCUS",
+		"SKIP",
+		"FIXME"
+	]
+}

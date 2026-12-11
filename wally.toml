@@ -1,0 +1,16 @@
+[package]
+name = "local/jjk-rpg"
+version = "0.0.1"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+[place]
+shared-packages = "ReplicatedStorage/Packages"
+server-packages = "ServerScriptService/Packages"
+
+[dependencies]
+Signal = "sleitnick/signal@2"
+Trove = "sleitnick/trove@1"
+
+[dev-dependencies]
+TestEZ = "roblox/testez@0.4"

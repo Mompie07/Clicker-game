@@ -1,0 +1,15 @@
+# Project place files
+/JJK Game.rbxlx
+/build.rbxl
+/build.rbxlx
+
+# Packages
+/Packages/
+/DevPackages/
+
+# Roblox Studio lock files
+/*.rbxlx.lock
+/*.rbxl.lock
+
+sourcemap.json
+

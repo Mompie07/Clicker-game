@@ -1,0 +1,80 @@
+--# selene: allow(undefined_variable)
+--!strict
+
+local InputReconcile = require(game.ReplicatedStorage.Shared.Combat.InputReconcile)
+
+return function()
+	describe("InputReconcile", function()
+		local rec: InputReconcile.Reconciler
+
+		beforeEach(function()
+			rec = InputReconcile.new()
+		end)
+
+		it("treats Buffered as nonterminal and resolves the terminal verdict", function()
+			rec:OnSent(1, "LightAttack", "Began", 1, 0)
+			expect((rec:OnResult(1, "Buffered", 1, 0.05))).to.equal("buffered")
+			local decision, action = rec:OnResult(1, "Accepted", 1, 0.3)
+			expect(decision).to.equal("confirmed")
+			expect(action).to.equal("LightAttack")
+		end)
+
+		it("expires buffered requests that never resolve", function()
+			rec:OnSent(1, "LightAttack", "Began", 1, 0)
+			rec:OnResult(1, "Buffered", 1, 0.05)
+			local expired = rec:Prune(6, 5)
+			expect(#expired).to.equal(1)
+			expect(expired[1].seq).to.equal(1)
+			expect(expired[1].state).to.equal("expired")
+		end)
+
+		it("ignores duplicate terminal results", function()
+			rec:OnSent(1, "Block", "Began", 1, 0)
+			expect((rec:OnResult(1, "Accepted", 1, 0.1))).to.equal("confirmed")
+			expect((rec:OnResult(1, "Accepted", 1, 0.2))).to.equal("ignore")
+			expect((rec:OnResult(1, "Denied", 1, 0.3))).to.equal("ignore")
+		end)
+
+		it("ignores results for unknown seqs", function()
+			expect((rec:OnResult(99, "Accepted", 1, 0))).to.equal("ignore")
+		end)
+
+		it("drops obsolete-generation results before signalling", function()
+			rec:OnSent(1, "LightAttack", "Began", 1, 0)
+			rec:OnSent(2, "Block", "Began", 1, 0)
+			-- Respawn advanced the generation: both verdicts belong to a dead life.
+			expect((rec:OnResult(1, "Accepted", 2, 0.1))).to.equal("ignore")
+			expect((rec:OnResult(2, "Denied", 2, 0.1))).to.equal("ignore")
+			expect(rec:Get(1)).to.equal(nil)
+			expect(rec:Get(2)).to.equal(nil)
+		end)
+
+		it("does not gen-filter requests sent without a generation", function()
+			rec:OnSent(1, "LightAttack", "Began", nil, 0)
+			expect((rec:OnResult(1, "Accepted", 3, 0.1))).to.equal("confirmed")
+		end)
+
+		it("expires sent requests past the timeout and drops tombstones", function()
+			rec:OnSent(1, "LightAttack", "Began", 1, 0)
+			rec:OnSent(2, "Block", "Began", 1, 0)
+			rec:OnResult(2, "Denied", 1, 0.1)
+			local expired = rec:Prune(6, 5)
+			expect(#expired).to.equal(1)
+			expect(expired[1].seq).to.equal(1)
+			expect(rec:Get(1) and (rec:Get(1) :: any).state).to.equal("expired")
+			rec:Prune(12, 5)
+			expect(rec:Get(1)).to.equal(nil)
+			expect(rec:Get(2)).to.equal(nil)
+		end)
+
+		it("Clear returns live records for reset signalling", function()
+			rec:OnSent(1, "LightAttack", "Began", 1, 0)
+			rec:OnSent(2, "Block", "Began", 1, 0)
+			rec:OnResult(1, "Accepted", 1, 0.05)
+			local live = rec:Clear()
+			expect(#live).to.equal(1)
+			expect(live[1].seq).to.equal(2)
+			expect(rec:Count()).to.equal(0)
+		end)
+	end)
+end

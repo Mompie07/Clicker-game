@@ -1,0 +1,6 @@
+--!strict
+-- A same-named script in StarterCharacterScripts suppresses the engine's
+-- default Health regeneration script for player characters. This script is
+-- intentionally inert: HealthService is the sole authority for health, and
+-- passive regeneration does not exist until it is implemented there on the
+-- gameplay clock (docs/ARCHITECTURE.md §10.9, invariant 17).

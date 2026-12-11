@@ -1,0 +1,147 @@
+--# selene: allow(undefined_variable)
+--!strict
+
+local StartupTracker = require(game.ReplicatedStorage.Shared.Framework.StartupTracker)
+
+return function()
+	describe("StartupTracker", function()
+		local tracker: any
+
+		beforeEach(function()
+			tracker = StartupTracker.new()
+		end)
+
+		it("tracks Loaded -> Initialized -> Starting -> Ready transitions", function()
+			tracker:Register("Alpha", true)
+			expect(tracker:GetState("Alpha")).to.equal("Loaded")
+			tracker:MarkInitialized("Alpha")
+			expect(tracker:GetState("Alpha")).to.equal("Initialized")
+			tracker:MarkStarting("Alpha")
+			expect(tracker:GetState("Alpha")).to.equal("Starting")
+			tracker:MarkReady("Alpha")
+			expect(tracker:GetState("Alpha")).to.equal("Ready")
+		end)
+
+		it("reports critical-ready only when every critical service is Ready", function()
+			tracker:Register("A", true)
+			tracker:Register("B", true)
+			tracker:Register("C", false)
+			for _, name in ipairs({ "A", "B", "C" }) do
+				tracker:MarkInitialized(name)
+				tracker:MarkStarting(name)
+			end
+			tracker:MarkReady("A")
+			tracker:MarkReady("C")
+			expect(tracker:IsCriticalReady()).to.equal(false)
+			tracker:MarkReady("B")
+			expect(tracker:IsCriticalReady()).to.equal(true)
+		end)
+
+		it("a critical failure prevents critical-ready", function()
+			tracker:Register("A", true)
+			tracker:Register("B", false)
+			for _, name in ipairs({ "A", "B" }) do
+				tracker:MarkInitialized(name)
+				tracker:MarkStarting(name)
+			end
+			tracker:MarkFailed("A", "boom")
+			tracker:MarkReady("B")
+			expect(tracker:HasCriticalFailure()).to.equal(true)
+			expect(tracker:IsCriticalReady()).to.equal(false)
+			expect(tracker:GetState("A")).to.equal("Failed")
+		end)
+
+		it("a non-critical failure does not block critical-ready", function()
+			tracker:Register("A", true)
+			tracker:Register("Dev", false)
+			for _, name in ipairs({ "A", "Dev" }) do
+				tracker:MarkInitialized(name)
+				tracker:MarkStarting(name)
+			end
+			tracker:MarkReady("A")
+			tracker:MarkFailed("Dev", "dev tool broke")
+			expect(tracker:HasCriticalFailure()).to.equal(false)
+			expect(tracker:IsCriticalReady()).to.equal(true)
+		end)
+
+		it("a critical service still Starting can signal early readiness without deadlock", function()
+			tracker:Register("A", true)
+			tracker:MarkInitialized("A")
+			tracker:MarkStarting("A")
+			-- Long-running OnStart body: readiness is signaled explicitly while
+			-- the service remains in flight (endless loops must not block).
+			tracker:MarkReady("A")
+			expect(tracker:GetState("A")).to.equal("Ready")
+			expect(tracker:IsCriticalReady()).to.equal(true)
+		end)
+
+		it("MarkReady is idempotent once Ready", function()
+			tracker:Register("A", true)
+			tracker:MarkInitialized("A")
+			tracker:MarkStarting("A")
+			tracker:MarkReady("A")
+			expect(function()
+				tracker:MarkReady("A")
+			end).never.to.throw()
+			expect(tracker:GetState("A")).to.equal("Ready")
+		end)
+
+		it("a failed service cannot later become Ready", function()
+			tracker:Register("A", true)
+			tracker:MarkInitialized("A")
+			tracker:MarkStarting("A")
+			tracker:MarkFailed("A", "boom")
+			expect(function()
+				tracker:MarkReady("A")
+			end).to.throw()
+			expect(tracker:IsCriticalReady()).to.equal(false)
+		end)
+
+		it("MarkReady before Starting is rejected", function()
+			tracker:Register("A", true)
+			tracker:MarkInitialized("A")
+			expect(function()
+				tracker:MarkReady("A")
+			end).to.throw()
+		end)
+
+		it("unknown service names are rejected", function()
+			expect(function()
+				tracker:MarkReady("Nope")
+			end).to.throw()
+			expect(function()
+				tracker:MarkInitialized("Nope")
+			end).to.throw()
+			expect(function()
+				tracker:GetState("Nope")
+			end).to.throw()
+		end)
+
+		it("duplicate registration is rejected", function()
+			tracker:Register("A", true)
+			expect(function()
+				tracker:Register("A", false)
+			end).to.throw()
+		end)
+
+		it("with no critical services declared, critical-ready is immediately true", function()
+			tracker:Register("Dev", false)
+			expect(tracker:IsCriticalReady()).to.equal(true)
+			expect(tracker:HasCriticalFailure()).to.equal(false)
+		end)
+
+		it("GetDiagnostics returns a snapshot keyed by service name", function()
+			tracker:Register("A", true)
+			tracker:Register("B", false)
+			tracker:MarkInitialized("A")
+			local diag = tracker:GetDiagnostics()
+			expect(diag.A.state).to.equal("Initialized")
+			expect(diag.A.critical).to.equal(true)
+			expect(diag.B.state).to.equal("Loaded")
+			expect(diag.B.critical).to.equal(false)
+			-- Snapshot is a copy: mutating it must not corrupt the tracker.
+			diag.A.state = "Failed"
+			expect(tracker:GetState("A")).to.equal("Initialized")
+		end)
+	end)
+end
