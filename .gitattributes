@@ -1,0 +1,6 @@
+# Keep text files consistently LF-terminated across Windows, macOS, and Linux.
+* text=auto eol=lf
+
+# Roblox binary model/place formats.
+*.rbxl binary
+*.rbxm binary
